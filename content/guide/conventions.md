@@ -45,10 +45,41 @@ C code is shown in its own blocks, and is only found in [Part III](/guide/embedd
 - _Italic text_ marks a new term the first time it is explained.
 - **Bold text** is used for emphasis.
 
-Functions and methods are written with parentheses, like `print()`, while properties are written without them, like `buf.len`.
+Functions and methods are written with parentheses, like `print()`, while attributes and properties are written without them, like `buf.len`.
+
+## Terminology
+
+In many languages, words such as _attribute_, _property_ and _field_ are used loosely, and often as synonyms. In Teascript each of them names a different thing, and the Guide uses them consistently. This is especially important because the same dot syntax, `a.b`, can reach several of them. These are the terms that appear most often.
+
+#### Values
+- **Value** - a piece of data that a program manipulates, such as a number, a string or a list.
+- **Type** - the kind of a value, such as `number` or `string`. Types belong to values, not to variables.
+- **Object** - an instance of a class, or a userdata.
+
+#### Storage
+- **Attribute** - named part of an object, created by assignment. Only objects have attributes.
+- **Property** - a computed attribute, composed of a _getter_ and/or a _setter_. It stores nothing, and looks like an attribute from the outside.
+- **Field** - key-value entry of a map, reached by its key. Only maps have fields.
+- **Entry** - a key and its value taken together, as one element of a map.
+- **Item** - positional element of a list.
+
+#### Code
+- **Method** - function declared inside a class, which runs on behalf of an object.
+- **Invoke** - method call through an object, `object.method()`.
+- **Meta method** - special named method, automatically invoked in response to a construct of the language.
+- **Parameter** - a name in a function declaration.
+- **Argument** - value given to a function call.
+- **Bytecode** - the compact binary form into which source code is translated before it is run.
+- **VM** - the virtual machine, which executes bytecode.
+
+#### Embedding
+- **State** - one independent interpreter instance.
+- **Host** - the program, written in C, in which Teascript is embedded.
 
 ## Examples are Meant to be Run
 
-Every example in this Guide is meant to work as written. You will learn far more by typing them in and changing them than by just reading, so experiment freely. If an example does not behave as described, it might be a bug in the Guide, and a report to the [project repository](TODO-REPO-URL) is highly appreciated.
+Every example in this Guide is meant to work as written. You will learn far more by typing them in and changing them than by just reading, so experiment freely.
+
+If an example does not behave as described, it might be a bug in the Guide, and a report to the [project repository](TODO-REPO-URL) is highly appreciated.
 
 You shall continue to [Getting Started](/guide/getting-started).

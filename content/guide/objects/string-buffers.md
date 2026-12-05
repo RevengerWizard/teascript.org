@@ -1,6 +1,6 @@
 ---
 title: String Buffers
-number: "6."
+number: "7."
 weight: 2200
 ---
 

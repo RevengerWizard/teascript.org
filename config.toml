@@ -55,7 +55,7 @@ weight = 10
 
 [[menu.main]]
 name = "Guide"
-url = "/guide/getting-started"
+url = "/guide"
 weight = 20
 
 [[menu.main]]

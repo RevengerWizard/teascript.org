@@ -1,16 +1,22 @@
 ---
 title: Object-Oriented Programming
-number: "8."
+number: "9."
 weight: 2400
 ---
 
-Teascript supports object-oriented programming through classes. A class defines a blueprint for creating objects, bundling together data and the functions that operate on it. This chapter covers how to define classes, construct instances, write methods, and build class hierarchies through inheritance.
+Teascript supports object-oriented programming through classes.
 
-That said, Teascript is a multi-paradigm language. Classes are a tool, not a requirement. Many programs are better expressed as a collection of functions operating on plain data — lists, maps, and simple values. Reaching for a class because it feels more structured, when a function and a map would do, often adds ceremony without benefit. The chapters in Part II cover the data structures and module system that make function-oriented design natural in Teascript. This chapter is about when objects genuinely help.
+A class is used to describe a kind of _object_; the data each instance holds and the functions that operate on it.
+
+This chapter explains how to define classes, create instances, write methods, customize the behavior of operators and of other language constructs, and organize classes into hierarchies by inheritance.
+
+Teascript is a multi-paradigm language, and classes are a tool rather than a requirement. Many programs are expressed more clearly as a collection of functions operating on plain lists, maps and simple values, as the chapters on data structure and modules have shown.
+
+A class is worth introducing when data and operations on it genuinely belong together.
 
 ## Classes
 
-A class is declared with the `class` keyword followed by a name and a body enclosed in curly braces:
+A class is declared with the `class` keyword, followed by a name and a body enclosed in curly braces. The body contains the methods of the class:
 
 ```tea
 class Point
@@ -28,18 +34,22 @@ class Point
 }
 ```
 
-A class declaration introduces a new name into the current scope. The name refers to the class itself, which is an object and can be stored, passed, and used like any other value. Instances are created by calling `.new()` on the class:
+The declaration itself introduces a new name in the current scope. That name refers to the class itself, which is a value like any other; it can be stored in variables, passed to functions and returned from them.
+
+Inside a method, the name `self` refers to the instance on which the method was called. An instance has no declared fields. A field comes into existence when a value is first assigned to `self.name`, and from then on it can be read and written both inside the methods and from outside:
 
 ```tea
 var p = Point.new(3, 4)
-print(p)    // (3, 4)
+print(p.x)  // 3
+p.x = 10
+print(p)    // (10, 4)
 ```
 
-Inside any method, `self` refers to the current instance. Fields are introduced simply by assigning to `self.name` — there is no separate field declaration syntax.
+## Instantiating
 
-## Constructor
+An instance is created by calling the `new` method of the class. The arguments of the call are passed on to the _constructor_, this special method `new`, and is declared without the `function` keyword. The constructor initializes the fields of the new instance, and does not need to return anything; the call to `Point.new` always evaluates to the new instance.
 
-The constructor is a special method named `new`. It is called when an instance is created via `ClassName.new(...)`, and is responsible for initializing the instance's fields.
+The parameters of a constructor follow the same rules as those of any function; positional parameters first, then parameters with default values, then an optional variadic parameter.
 
 ```tea
 class Circle
@@ -54,11 +64,9 @@ var unit = Circle.new()
 var big = Circle.new(10)
 ```
 
-Constructor parameters follow the same rules as regular function parameters: positional first, then defaults, then an optional variadic. The constructor does not need to return anything — it implicitly returns the newly created instance. The only permitted use of `return` inside `new` is a bare `return` or an explicit `return self`, both of which are equivalent.
-
 ## Methods
 
-Instance methods are declared with the `function` keyword inside the class body. Inside a method, `self` is implicitly available and refers to the instance the method was called on.
+A method is declared inside the class body with the `function` keyword. It is called through an instance, which becomes the value of `self` in the body:
 
 ```tea
 class Rectangle
@@ -87,12 +95,19 @@ r.scale(2)
 print(r.area())     // 48
 ```
 
-Static methods belong to the class itself rather than to any instance, and are declared with the `static` keyword. They do not receive `self`:
+A method obtained without calling it remains attached to its instance, so it can be stored and called later:
+
+```tea
+var area = r.area
+print(area())       // 48
+```
+
+A _static_ method belongs to the class and not to its instances. It is declared with the `static` keyword, followed by the name, and it is called through the class directly, since it has no `self`:
 
 ```tea
 class MathUtils
 {
-    static function clamp(x, lo, hi)
+    static clamp(x, lo, hi)
     {
         if x < lo { return lo }
         if x > hi { return hi }
@@ -103,29 +118,118 @@ class MathUtils
 print(MathUtils.clamp(15, 0, 10))   // 10
 ```
 
-## Special Methods
+## Operator Overloading
+
+A class can define the behavior of the language operators for its instances. The declaration consists of the keyword `operator`, the operator itself, a parameter list and a body:
+
+```tea
+operator + (a, b)
+{
+    // ...
+}
+```
+
+A binary operator method receives both operands as explicit parameters, with no `self`. Since either operand may be the instance, the method can examine the types of both and handle mixed cases. The `-` operator serves as both subtraction and negation; in the unary case the second parameter is always `nil`, which the method can test to tell the two apart:
+
+```tea
+operator - (a, b)
+{
+    if b == nil { return Vector.new(-a.x, -a.y) }
+    return Vector.new(a.x - b.x, a.y - b.y)
+}
+```
+
+The subscript operators are the exception. `[]` and `[]=` are ordinary instance methods.
+
+`self` is the instance being indexed, and the parameters are the index and, for `[]=`, the value being stored.
+
+The operators available for overloading are the following:
+
+| Operators | Category |
+| --- | --- |
+| `+` `-` `*` `/` `%` `**` | Arithmetic, and unary `-` |
+| `==` `<` `>` `<=` `>=` | Comparison |
+| `&` `\|` `^` `~` `<<` `>>` | Bitwise |
+| `[]` `[]=` | Subscript read and write |
+
+Overloading `==` also provides `!=`, as its negation. Compound assignments are not overloaded separately; `a += b` is evaluated as `a = a + b`, where `a` is evaluated only once. In particular, `v[0] += 5` calls `[]`, then `+`, then `[]=`, so defining the three operators is all that is needed.
+
+The following class implements a two-dimensional vector:
+
+```tea
+class Vector
+{
+    new(x = 0, y = 0)
+    {
+        self.x = x
+        self.y = y
+    }
+
+    operator + (a, b)
+    {
+        return Vector.new(a.x + b.x, a.y + b.y)
+    }
+
+    operator - (a, b)
+    {
+        if b == nil { return Vector.new(-a.x, -a.y) }
+        return Vector.new(a.x - b.x, a.y - b.y)
+    }
+
+    operator * (a, b)
+    {
+        if b is Number { return Vector.new(a.x * b, a.y * b) }
+        return Vector.new(a.x * b.x, a.y * b.y)
+    }
+
+    operator == (a, b)
+    {
+        return a.x == b.x and a.y == b.y
+    }
+
+    operator [] (index)
+    {
+        if index == 0 { return self.x }
+        return self.y
+    }
+
+    operator []= (index, value)
+    {
+        if index == 0 { self.x = value }
+        else { self.y = value }
+    }
+
+    function tostring()
+    {
+        return "(${self.x}, ${self.y})"
+    }
+}
+
+var v = Vector.new(1, 2)
+var w = Vector.new(10, 20)
+
+print(v + w)        // (11, 22)
+print(-v)           // (-1, -2)
+print(v * 3)        // (3, 6)
+print(v == w)       // false
+print(v != w)       // true
+
+v[0] = 5
+v[0] += 12
+print(v)            // (17, 2)
+```
+
+Operator overloading is best kept for types that are numeric or collection-like in nature, where the operator has an obvious visual meaning. Giving unexpected meaning to `+` can make programs harder to read than a well named method would.
+
+## Meta Methods
+
+Some methods have special names, and the language calls them on our behalf when a particular construct is applied to an instance. We call them _meta methods_. They are declared like any other method, with the exception of getters and setters, which have a special syntax of their own.
 
 ### get / set
 
-Getter and setter methods allow a class to expose computed properties that look like field accesses to the outside. A getter is written as a name followed by a block:
+A _getter_ is a method that is run when a field is read, and a _setter_ is one run when a field is assigned. Together they define a computed property, which at the point of use is indistinguishable from an ordinary field.
 
-```tea
-fahrenheit
-{
-    return self.celsius * 9 / 5 + 32
-}
-```
-
-A setter uses `name=(param)` and receives the assigned value as an explicit argument:
-
-```tea
-fahrenheit=(value)
-{
-    self.celsius = (value - 32) * 5 / 9
-}
-```
-
-Together they form a computed property that is indistinguishable from a plain field at the call site:
+A getter is written as a name followed by a block, without a parameter list. A setter is written as a name, an equals sign and a parameter list; it also receives the assigned value as its only argument:
 
 ```tea
 class Temperature
@@ -147,48 +251,43 @@ class Temperature
 }
 
 var t = Temperature.new(100)
-print(t.fahrenheit)     // 212.0
+print(t.fahrenheit)     // 212
 t.fahrenheit = 32
-print(t.celsius)        // 0.0
+print(t.celsius)        // 0
 ```
-
-A getter without a corresponding setter produces a read-only property. Attempting to assign to it is an error.
 
 ### getattr / setattr
 
-For more dynamic attribute access, a class can define `getattr` and `setattr` methods, which intercept any field access or assignment that does not resolve to a known method or field on the instance. They effectively override the dot operator for unknown names.
-
-`getattr` receives the name being accessed as a string and should return the corresponding value:
+When a name is read from an instance and is neither a field nor a method, the language calls the `getattr` method, if the class defines one, with the name of the attribute being accessed as a string. Its result is the value of the expression. This allows an object to answer for names that are not known in advance:
 
 ```tea
-class Proxy
+class Settings
 {
-    new()
+    new(values)
     {
-        self.data = {}
+        self.values = values
     }
 
-    getattr(name)
+    function getattr(name)
     {
-        return self.data[name]
-    }
-
-    setattr(name, value)
-    {
-        self.data[name] = value
+        return self.values.get(name)
     }
 }
 
-var p = Proxy.new()
-p.foo = 42
-print(p.foo)    // 42
+var s = Settings.new({ color = "green" })
+print(s.color)      // green
+print(s.size)       // nil
 ```
 
-`setattr` receives both the name and the value being assigned. These methods are suited for dynamic or reflective patterns — wrapping external data, building proxy objects, or implementing attribute-based DSLs. As with operator overloading, they should be used when the abstraction genuinely earns the indirection. Intercepting all attribute access on an ordinary class obscures what fields an object actually has, which makes code harder to follow.
+The `setattr` method is the counterpart for assignment. It receives the attribute name and the value, and takes the place of the default action of storing a field.
+
+Note that it is consulted for every assignment to a name that is not a setter, including the assignments to `self` made by the class itself, so a class that defines it must be prepared to handle all of them.
+
+Both methods hide which fields an object really has, and should be reserved for cases such as proxies and wrappers around external data which otherwise would be unaccessible from Teascript.
 
 ### call
 
-Defining an `operator ()` method makes instances of the class callable — they can be invoked with function call syntax `instance(args)`:
+A class that defines a `call` method makes its instances callable. An instance is then used with the ordinary call syntax, and the arguments are passed on to the method:
 
 ```tea
 class Multiplier
@@ -198,9 +297,10 @@ class Multiplier
         self.factor = factor
     }
 
-    operator ()(...args)
+    function call(...args)
     {
-        return args.map((x) => x * self.factor)
+        var factor = self.factor
+        return args.map((x) => x * factor)
     }
 }
 
@@ -208,108 +308,41 @@ var triple = Multiplier.new(3)
 print(triple(2, 4, 6))  // [6, 12, 18]
 ```
 
-### Operator Overloading
+### contains
 
-Teascript allows classes to define the behavior of built-in operators through `operator` declarations. An operator method is written as `operator <op> (params) { body }`.
-
-Binary operators receive both operands as explicit parameters, which allows the method to inspect types on either side and handle mixed cases. Unary operators receive a single operand. The `-` operator is special in that it covers both the binary subtraction and unary negation cases within a single method declaration. When used as a unary operator, the second parameter receives `nil`, which can be tested to distinguish the two forms:
+The `in` operator, applied to an instance, calls its `contains` method with the value on the left of the operator. The method should return a boolean:
 
 ```tea
-operator - (a, b)
+class Interval
 {
-    if not b { return Vector.new(-a.x, -a.y) }
-    return Vector.new(a.x - b.x, a.y - b.y)
-}
-```
-
-Compound assignment operators like `+=` or `*=` are not overloaded separately — they are derived automatically from the corresponding binary operator. The expression `a += b` is evaluated as `a = a + b`, but importantly, `a` is only evaluated once. This means that subscript compound assignment such as `v[0] += 5` evaluates `v[0]` once, calls the `+` operator, and then calls `[]=` with the result. There is no need to do anything special to support compound assignment; it follows from overloading the base operator.
-
-Overloading `==` automatically provides `!=` as its negation. There is no need to define it separately.
-
-The subscript operators `[]` and `[]=` handle indexed read and write access. Together with compound assignment derivation, overloading both is sufficient to support all subscript forms.
-
-The following example implements a two-dimensional vector type:
-
-```tea
-class Vector
-{
-    new(x = 0, y = 0)
+    new(low, high)
     {
-        self.x = x
-        self.y = y
+        self.low = low
+        self.high = high
     }
 
-    operator + (a, b)
+    function contains(value)
     {
-        assert(a is Vector and b is Vector, "wrong argument type")
-        return Vector.new(a.x + b.x, a.y + b.y)
-    }
-
-    operator - (a, b)
-    {
-        if not b { return Vector.new(-a.x, -a.y) }
-        assert(a is Vector and b is Vector, "wrong argument type")
-        return Vector.new(a.x - b.x, a.y - b.y)
-    }
-
-    operator * (a, b)
-    {
-        if b is Number { return Vector.new(a.x * b, a.y * b) }
-        assert(a is Vector and b is Vector, "wrong argument type")
-        return Vector.new(a.x * b.x, a.y * b.y)
-    }
-
-    operator / (a, b)
-    {
-        assert(a is Vector and b is Vector, "wrong argument type")
-        return Vector.new(a.x / b.x, a.y / b.y)
-    }
-
-    operator == (a, b)
-    {
-        assert(a is Vector and b is Vector, "wrong argument type")
-        return a.x == b.x and a.y == b.y
-    }
-
-    operator [] (index)
-    {
-        return (index % 2) == 0 ? self.x : self.y
-    }
-
-    operator []= (index, value)
-    {
-        return index == 0 ? self.x = value : self.y = value
-    }
-
-    function tostring()
-    {
-        return "(${self.x}, ${self.y})"
+        return value >= self.low and value < self.high
     }
 }
+
+var hours = Interval.new(9, 17)
+print(12 in hours)      // true
+print(20 in hours)      // false
 ```
 
-With `[]` and `[]=` both defined, all of the following work as expected:
+### tostring
 
-```tea
-var v = Vector.new(1, 2)
-print(v[0])     // 1
-v[0] = 5        // calls []=
-v[0] += 12      // calls [], then +, then []=; v.x is now 17
-```
+The `tostring` method defines how an instance is converted to text. It is used by the functions that need a string representation of a value, such as `print` and `tostring` global functions, and it was already put to use by the classes of this chapter. It must return a string.
 
-The following operators are available for overloading:
-
-operator | description
----|---
-`+` `-` `*` `/` `%` `**` | Arithmetic (and unary `-`)
-`==` `<` `>` `<=` `>=` | Comparison (`!=` follows from `==`)
-`&` `\|` `^` `~` `<<` `>>` | Bitwise
-`[]` `[]=` | Subscript read and write
-`()` | Call
+Another meta method, `iter`, which lets an instance take part in a `for` loop, is the subject of the next chapter.
 
 ## Inheritance
 
-A class can inherit from another using the `:` syntax:
+A class can be based on another one, from which it inherits all the methods.
+
+We declare this by following the name of the new class with a colon and the name of its _superclass_:
 
 ```tea
 class Animal
@@ -321,7 +354,7 @@ class Animal
 
     function speak()
     {
-        print(self.name .. " makes a sound")
+        print("${self.name} makes a sound")
     }
 }
 
@@ -334,17 +367,21 @@ class Dog : Animal
 
     function speak()
     {
-        print(self.name .. " barks")
+        print("${self.name} barks")
     }
 }
 
 var d = Dog.new("Rex")
-d.speak()   // Rex barks
+d.speak()       // Rex barks
+print(d is Dog)     // true
+print(d is Animal)  // true
 ```
 
-Teascript supports single inheritance only. A subclass inherits all methods of its parent and can override any of them by declaring a method with the same name.
+Teascript supports single inheritance; a class has at most one superclass. A subclass may _override_ an inherited method by declaring a method with the same name, and an instance of the subclass counts as an instance of every class above it, as the `is` operator shows. A subclass that declares no constructor uses the one it inherits.
 
-`super` refers to the parent class. Calling `super(args)` in the constructor is shorthand for `super.new(args)`, delegating initialization to the parent. It should generally appear first in the subclass constructor, so that any fields the parent sets up are in place before the subclass adds its own. Outside the constructor, `super.name` accesses a method from the parent class directly, bypassing the current class's override:
+Inside a subclass, the keyword `super` refers to the superclass. The call `super(args)` is shorthand for `super.new(args)`; it runs the constructor of the superclass on the current instance.
+
+It should come first in the constructor, so that the fields that the superclass sets up are in place **before** the subclass adds its own. In any other method, `super.name(args)` calls the method `name` of the superclass directly, bypassing the override that is currently running:
 
 ```tea
 class Cat : Animal
@@ -362,6 +399,91 @@ c.speak()
 // ...but also purrs
 ```
 
-Inheritance works well when there is a genuine _is-a_ relationship between types, and when the subclass truly extends the parent's behavior rather than replacing most of it. A `Dog` that is also an `Animal` is a natural fit. A class that overrides every method it inherits is a sign that inheritance was the wrong tool — composition, where one object holds a reference to another and delegates selectively, is often cleaner.
+Inheritance fits when there is a genuine _is-a_ relationship between types, and the subclass extends the behavior of its parent, rather than replacing most of it. A class that overrides nearly every method it inherits suggests that composition, in which an object holds another one and delegates to it selectively, would have been the better choice.
 
-Static methods are also inherited and accessible on subclasses, though each class maintains its own namespace for static members and does not share them with the parent.
+## An Example
+
+To conclude, we use several of the features of this chapter together. The base class `Shape` stores a name and defines the common behavior; a default `area`, a `tostring` that is built on top of it, and a `<` operator that compares shapes by area. The subclasses only supply what really differs:
+
+```tea
+class Shape
+{
+    new(name)
+    {
+        self.name = name
+    }
+
+    function area()
+    {
+        return 0
+    }
+
+    function tostring()
+    {
+        return "${self.name} (area ${self.area()})"
+    }
+
+    operator < (a, b)
+    {
+        return a.area() < b.area()
+    }
+}
+
+class Rectangle : Shape
+{
+    new(width, height)
+    {
+        super("rectangle")
+        self.width = width
+        self.height = height
+    }
+ 
+    function area()
+    {
+        return self.width * self.height
+    }
+}
+ 
+class Square : Rectangle
+{
+    new(side)
+    {
+        super(side, side)
+        self.name = "square"
+    }
+}
+
+class Triangle : Shape
+{
+    new(base, height)
+    {
+        super("triangle")
+        self.base = base
+        self.height = height
+    }
+ 
+    function area()
+    {
+        return self.base * self.height / 2
+    }
+}
+
+var shapes = [Rectangle.new(3, 4), Triangle.new(6, 3), Square.new(2)]
+shapes.sort((a, b) => a < b)
+
+for var shape in shapes
+{
+    print(shape)
+}
+```
+
+```console
+$ tea shapes.tea
+square (area 4)
+triangle (area 9)
+rectangle (area 12)
+```
+
+The list holds three different classes, yet the program treats them uniformly; `sort` only relies on the `<` operator, and `print` on `tostring`, which in turn calls whichever `area` the instance provides. Adding a new kind of shape requires nothing more than a new subclass.
+
+The next chapter, [Iterators](/guide/objects/iterators), describes how to make instances of our own classes work with the `for` statement.

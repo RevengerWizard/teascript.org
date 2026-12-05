@@ -4,11 +4,16 @@ number: "3."
 weight: 400
 ---
 
-Statements could be considered as the building blocks making up a Teascript program. Unlike expressions, which produce a value, statements direct the flow of execution: declaring variables, branching, looping, and returning from functions. This chapter covers the core statement forms of the language.
+Statements are the building blocks of a Teascript program.
+
+Unlike expressions, which always produce a value, statements direct the flow of execution; declaring variables, choosing between alternatives, repeating work, and leaving functions.
+A program is a sequence of statements, run in order from the first to the last, and this chapter covers the forms that the language offers.
 
 ## Blocks and Scope
 
-A block is a sequence of statements enclosed in curly braces `{` `}`. Blocks define scope; any variable declared inside a block is local to that block, and ceases to exist once that block is left.
+A block is a sequence of statements enclosed in curly braces `{` `}`.
+
+Blocks define scope; any variable declared inside a block is local to it, and ceases to exist once the block is left.
 
 ```tea
 {
@@ -18,22 +23,28 @@ A block is a sequence of statements enclosed in curly braces `{` `}`. Blocks def
 print(x)    // error, "x is not defined"
 ```
 
-Blocks are not only used to group statements; they appear as the body of every control flow and function construct in Teascript. They can also stand alone, as above, simply to introduce a new scope.
+Blocks are not only used to group statements.
+
+They are also the body of every control flow construct and every function in Teascript, and they can also stand alone, as shown above, simply to introduce a new scope.
 
 ## Variable Declarations
 
-Unlike other languages, variables in Teascript must be explicitly declared before using them. Teascript has two kinds of variable declarations: `var` and `const`. Both introduce a new name into the current scope.
+Unlike in some other languages, variables in Teascript must be explicitly declared before they are used.
+
+There are two kinds of declarations, `var` and `const`, and both introduce a new name into the current scope.
 
 ### var
 
-A `var` declaration introduces a mutable binding. The variable may be assigned a new value at any point after its declaration.
+A `var` declaration introduces a mutable binding.
+
+The variable may be assigned a new value at any point after its declaration:
 
 ```tea
 var x = 10
 x = 20  // ok
 ```
 
-A `var` declaration may omit the initializer, in which case the variable is bound to `nil` until assigned.
+The initializer may be omitted, in which case the variable is bound to `nil` until it is assigned:
 
 ```tea
 var x
@@ -44,37 +55,51 @@ print(x)    // 10
 
 ### const
 
-A `const` declaration binds a name to a value that cannot be re-assigned after its first initialization. Attempting to do so is an error.
+A `const` declaration binds a name to a value that cannot be re-assigned after its initialization.
+
+Attempting to do so is an error:
 
 ```tea
 const y = 10
 y = 20  // error, "cannot assign to a constant"
 ```
 
-Unlike `var`, a `const` declaration must always provide an initializer. Declaring a constant without a value has no meaningful interpretation and is a compile-time error.
+<!--Unlike `var`, a `const` must always have an initializer.-->
+
+A constant without any value assigned doesn't really have any meaningful use, since you won't be able to re-assign it later.
+
+Note that `const` protects the _binding_, not the value. A constant that refers to a list can no longer be made to refer to another one, but the list itself can still be modified.
 
 ## Name Resolution
 
-Teascript resolves names at compile time, before any code is executed. This has some notable consequences worth understanding early on.
+Teascript resolves names at compile-time, before any code is executed.
+
+This has some consequences that are worth understanding early on.
 
 ### Globals
 
-Global names, such as `print`, `typeof`, and other facilities provided by the host, are made available before any user code is loaded. They are not declared in any source file; the host environment registers them into the runtime prior to execution. The full set of globals available in a standard Teascript environment is covered in Part IV.
+Global names, such as `print` and `typeof`, are made available before any user code is loaded.
+
+They are **not** declared in any source file; the host environment registers them into the runtime prior to execution. The globals of a standard environment are the subject of the chapter on core functions.
 
 ### Module-Level Resolution
 
-Names declared at the top level of a file, outside any function or block, are _module-level_ names. These are resolved at compile time, within the file they are declared in. This means that using a name before it has been declared is a compile error, not a runtime one.
+Names declared at the top level of a file, outside any function or block, are _module-level_ names.
+
+They are resolved at compile time, within the file that declares them. Using a name before it has been declared is therefore a compile error, not a runtime one:
 
 ```tea
 print(x)    // error, "x is not defined"
 var x = 10
 ```
 
-Forward references to module-level names are not permitted within the same file. If you attempt to reference a name before its declaration appears in the source, the compiler will reject the program. This also applies to `const` — it must be declared before use, and exactly once.
+Forward references to module-level names are not permitted within the same file. If a name is referenced before its declaration appears in the source, the compiler rejects the program. The same applies to `const`, which must also be declared exactly once.
 
 ### Local Resolution
 
-Names declared inside a function or a nested block are _local_ to that scope. Local names shadow any module-level or global name of the same spelling for the duration of their scope.
+Names declared inside a function or a nested block are _local_ to that scope.
+
+A local name shadows any module-level or global name with the same spelling for as long as its scope lasts:
 
 ```tea
 var x = "module"
@@ -87,49 +112,98 @@ var x = "module"
 print(x)    // "module"
 ```
 
-Name resolution always proceeds from the innermost enclosing scope outward: local first, then enclosing blocks, then module level, then globals. The first match found is used.
+The search for a name always goes from the innermost enclosing scope outwards; local first, then the enclosing blocks, then the module level, and finally globals. The first match is the one that is used.
 
-## Multi-Variable Assignment
+## Multi-Variable Declaration
 
-Teascript allows declaring and assigning multiple variables in a single statement. This can keep related declarations together and is also the natural way to capture multiple return values from a function.
+A single `var` or `const` can declare several variables at once.
 
-Multiple variables can be declared together with a single `var` or `const`:
+Without initializers, every variable is bound to `nil`:
 
 ```tea
 var a, b, c
 ```
 
-When declared this way without initializers, each variable is bound to `nil`. If initializers are provided, every variable in the list must have one:
+With initializers, each variable takes its own value, written after it:
 
 ```tea
 var a = 1, b = 2, c = 3
 ```
 
-It is not valid to partially initialize a multi-variable declaration — either all variables have initializers, or none of them do. This avoids ambiguity about which variables are `nil` and which are intentionally unset.
+Initializers cannot be mixed.
 
-Multiple variables can also be assigned from a single expression on the right-hand side. This is primarily useful when calling a function that returns multiple values. In Teascript, multiple return values are represented as a list, and a multi-variable declaration will unpack them positionally:
+Either every variable in the declaration has one, or none of them does; a partially initialized declaration is an error, so that it is never unclear which variables are `nil` on purpose.
 
-```tea
-var a, b, c = multi()
-```
+### Multiple Assignment
 
-Here, `a` receives the first value, `b` the second, and `c` the third. If the function returns fewer values than there are variables, the remaining ones are bound to `nil`. If it returns more, the excess values are discarded. Multiple return values are discussed in detail in section 5.3.
+A multi-variable declaration can also take its values from a single expression on the right-hand side, which must evaluate to a list.
 
-As with single declarations, `const` can be used in place of `var` for any of these forms, with the same restriction that every variable must be initialized and cannot be re-assigned.
+The items are unpacked into the variables by position; the first variable receives the first item, the second variable the second and so on. This is the natural way of receiving the results of a function that returns several values, as described in the chapter on functions:
 
 ```tea
-const a, b, c = multi()
+var a, b, c = [10, 20, 30]
+print(a)    // 10
+print(c)    // 30
 ```
+
+Unpacking is strict.
+
+The list must contain **exactly** as many items as there are variables. A list with fewer items leaves variables without a value, and a list with more items would silently discard some, so both cases are errors, as it is a value that is not a list at all:
+
+```tea
+var a, b = [1, 2, 3]    // error, too many items
+var c, d = [1]          // error, too few items
+var e, f = 42           // error, not a list
+```
+
+As with any declaration, `const` can be used in place of `var`, and the variables cannot be re-assigned:
+
+```tea
+const lo, hi = [0, 100]
+```
+
+### Rest Declarations
+
+Sometimes only the first few items of a list are of interest, and the others are to be kept together.
+
+A _rest_ variable, written as `...name` at the end of the list of variables, takes care of it. It receives a new list with all the items that the other variables did not take:
+
+```tea
+var first, ...rest = [1, 2, 3, 4]
+print(first)    // 1
+print(rest)     // [2, 3, 4]
+```
+
+The rest variable is always a list, and it is empty when nothing is left:
+
+```tea
+var head, second, ...others = [1, 2]
+print(others)   // []
+```
+
+There can only be **one** rest variable, and it must be the last one, exactly as for a variadic parameter of a function. The list must still have enough items to give a value to every other variable. With a rest variable, however, there is no limit on how many more it may have. It works with `const` in the same way.
 
 ## Control Flow
 
-Teascript provides a small and conventional set of control flow structures: `if` for conditionals, and `while`, `do while`, and `for` for iteration.
+Teascript provides a small and conventional set of control flow structures; `if` and `switch` for selection and choosing, and `while`, `do while` and `for` for repeating.
 
-The condition expression in any of these constructs may be any kind of value. The rules for what counts as _truthy_ or _falsy_ are covered in section 2.2.
+### Truthiness
+
+The condition of an `if`, a loop, or any operator that tests a value, may be a value of any type.
+
+The rule that decides whether it counts as _true_ is simple; only three values are _falsy_, `nil`, `false` and the number `0`. Every other value is _truthy_, including the empty string, and empty lists and maps:
+
+```tea
+if 0 { print("zero is truthy") }
+if "" { print("so is the empty string") }
+if nil { print("never printed") }
+```
 
 ### if / else
 
-An `if` statement evaluates a condition and executes a block if it is _truthy_. An `if` statement can be followed by an optional `else` branch, which executes when the condition is _falsy_.
+An `if` statement evaluates a condition and executes its block if the condition is truthy.
+
+It can be followed by an optional `else` branch, which runs when the condition is falsy:
 
 ```tea
 if x > 0
@@ -142,7 +216,7 @@ else
 }
 ```
 
-Chains of `else if` are supported for testing multiple conditions in sequence.
+Chains of `else if` test several conditions in sequence, and the first one that holds is the only one that runs:
 
 ```tea
 if x > 0
@@ -159,9 +233,57 @@ else
 }
 ```
 
+### switch
+
+When a single value is compared against many alternatives, a chain of `else if` becomes tedious, and `switch` is the clearer choice.
+
+It evaluates its expression once, and runs the block of the first `case` whose value is equal to it, with the same comparison as the `==` operator:
+
+```tea
+switch day
+case "sat"
+{
+    print("weekend")
+}
+case "sun"
+{
+    print("weekend, too")
+}
+default
+{
+    print("weekday")
+}
+```
+
+A `case` can list several values, separated by commas, and the block runs if any of them matches.
+
+This avoids repeating the same block for each one:
+
+```tea
+switch day
+case "sat", "sun"
+{
+    print("weekend")
+}
+case "mon", "tue", "wed", "thu", "fri"
+{
+    print("weekday")
+}
+default
+{
+    print("not a day")
+}
+```
+
+The optional `default` block runs when no case matches, and when it is absent nothing happens.
+
+Only one block is ever executed; after it finishes the `switch` is over, and execution does not fall through into the next case, so no explicit `break` is needed.
+
 ### while / do while
 
-A `while` statement creates a loop that executes its body repeatedly, as long as its condition remains _truthy_.
+A `while` statement creates a loop that executes its body repeatedly, for as long as its condition is truthy.
+
+The condition is tested before each iteration, so the body may never run at all:
 
 ```tea
 var i = 0
@@ -172,7 +294,7 @@ while i < 10
 }
 ```
 
-A `do while` loop is similar, but its condition is evaluated after the body rather than before. This guarantees that the body executes at least once, regardless of the condition.
+A `do while` loop is similar, but tests the condition right after the body. The body therefore always runs at least once, whatever the condition:
 
 ```tea
 var i = 0
@@ -184,9 +306,11 @@ do
 while i < 10
 ```
 
-### Numeric for
+### Generic for
 
-The `for` statement has two variants. The first is the _numeric_ `for`, which has three parts: an initializer, a condition, and an increment expression, separated by semicolons.
+The `for` statements has two variants.
+
+The first, the _generic_ `for`, is the one familiar from C. It is composed of three parts, an initializer, a condition and an increment, separated by semicolons:
 
 ```tea
 for var i = 0; i < 10; i += 1
@@ -195,27 +319,44 @@ for var i = 0; i < 10; i += 1
 }
 ```
 
-The initializer runs once before the loop begins. Before each iteration, the condition is checked; if it is _falsy_, the loop exits. The increment expression runs at the end of each iteration, after the body.
+The initializer runs once, before the loop begins, and the variable that it declares belongs to the loop.
 
-### Generic for
+Before each iteration the condition is checked, and the loop ends as soon as it is falsy. The increment runs at the end of each iteration, after the body. It is the most flexible form of loop, and the right one when the counting is irregular, or when it does not move by a fixed step.
 
-The _generic_ `for` allows traversing all values produced by an _iterable_ object.
+### Iterative for
+
+The second variant, the _iterative_ `for`, visits all the values produced by an _iterable_ object, which makes it the usual way of traversing ranges, lists and maps:
 
 ```tea
 var list = [1, 2, 3]
 for var item in list
 {
-    print(item)
+   print(item)
 }
 ```
 
-Any object in Teascript that implements the defined _iterator protocol_ can be traversed this way. This includes the built-in collection types, as well as user-defined classes. The iterator protocol is discussed further in chapter 9.
+Any object that follows the _iterator protocol_ can be traversed in this way.
+
+The built-in collections do, and so can classes and functions of your own, as explained in the Iterators chapter.
+
+A loop may declare several variables.
+
+The values that the iterator produces are then lists, which are unpacked into the variables by the rules of multi-variable declarations, including the requirement that the number of items matches the number of variables exactly:
+
+```tea
+var ages = { ada = 36, grace = 45 }
+
+for var name, age in ages
+{
+    print("${name}: ${age}")
+}
+```
 
 ## break / continue / return
 
-The statements `break`, `continue`, and `return` alter the normal flow of execution within loops and functions.
+The statements `break`, `continue` and `return` alter the normal flow of execution within loops and functions.
 
-The `break` statement exits the innermost enclosing loop immediately.
+The `break` statement leaves the innermost enclosing loop immediately:
 
 ```tea
 for var i = 0; i < 10; i += 1
@@ -226,7 +367,7 @@ for var i = 0; i < 10; i += 1
 // prints 0 through 4
 ```
 
-The `continue` statement skips the remainder of the current loop iteration and proceeds to the next one.
+The `continue` statement skips the rest of the current iteration, and goes on with the next one:
 
 ```tea
 for var i = 0; i < 10; i += 1
@@ -237,9 +378,11 @@ for var i = 0; i < 10; i += 1
 // prints 1, 3, 5, 7, 9
 ```
 
+In a generic `for`, `continue` still runs the increment before the condition is tested again.
+
 Using `break` or `continue` outside of a loop is a compile-time error.
 
-The `return` statement exits the current function, optionally producing a value. If no expression follows `return`, it implicitly returns `nil`. Using `return` at the module level, outside any function, is not permitted and will result in a compile-time error.
+The `return` statement exits the current function, optionally producing a value. Without an expression, it returns `nil`. Using `return` at the module level, outside of any function, is a compile-time error.
 
 ```tea
 function double(x)
@@ -248,4 +391,24 @@ function double(x)
 }
 ```
 
-Multiple return values are covered in section 5.3.
+The details on how functions return values, including several at once, are covered in the chapter on functions.
+
+## import / from / export
+
+Three more statements, `import`, `from` and `export`, connect a file with the rest of a program. They declare names too, and, like any other declaration, are resolved when the file is compiled:
+
+```tea
+import math
+from "geometry" import area
+
+export function perimeter(radius)
+{
+    return 2 * math.pi * radius
+}
+```
+
+They are described in full in the chapter on [The Module System](/guide/objects/module-system).
+
+<!--
+The next chapter, [Functions](/guide/language/functions), shows how to give a name to a sequence of statements and use it again.
+-->

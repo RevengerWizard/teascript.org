@@ -1,14 +1,16 @@
 ---
 title: Calling Teascript from C
-number: "10."
+number: "12."
 weight: 3200
 ---
 
-So far we have seen how to expose C functionality to Teascript. This chapter covers the other direction: driving the Teascript runtime from C. We will load and execute source files and strings, call Teascript functions directly, and handle errors robustly using Teascript's protected call mechanism.
+The previous chapter introduced the stack, which is the way a C program and the interpreter exchange values.
+
+This chapter puts it into work through one of the most important functions of the C API, which is running Teascript from C. We will load and run source files and strings, call Teascript functions and methods, and handle errors robustly through protected calls.
 
 ## Loading and Running Code
 
-The simplest way to execute Teascript code from C is `tea_eval`, which takes a null-terminated string and runs it immediately in the current state:
+The simplest way to run Teascript code from C is `tea_eval`, which takes a string and runs it right away:
 
 ```c
 tea_State* T = tea_open();
@@ -16,9 +18,9 @@ tea_eval(T, "print('hello from C')");
 tea_close(T);
 ```
 
-`tea_eval` compiles and executes the string in one step. It is convenient for short snippets, but for anything larger — or anything you want to run more than once — you should load and execute separately.
+This may be convenient for short snippets or expressions. However, for anything larger, or anything that is going to be run more than once, loading and running are better kept apart.
 
-Loading code compiles it and pushes the resulting function onto the stack without executing it. There are three loaders depending on where the source comes from:
+The action of _loading_ compiles the code and pushes the result onto the stack as a function, without running it. There are three loaders, depending on where the source comes from:
 
 ```c
 /* From a file on disk */
@@ -27,13 +29,14 @@ int tea_load_file(tea_State* T, const char* filename, const char* name);
 /* From a string in memory */
 int tea_load_buffer(tea_State* T, const char* buffer, size_t size, const char* name);
 
-/* From a custom reader callback */
+/* From a custom reader function */
 int tea_load(tea_State* T, tea_Reader reader, void* data, const char* name);
 ```
 
-The `name` parameter is used in error messages and stack traces. For files you can pass `NULL` and Teascript will use the filename. For buffers it is good practice to give a descriptive name like `"=(config)"` so errors are easy to locate.
+The `name` is used in error messages.
+For a file it can be `NULL`, and the name of the file is used. For a buffer it is good practice to give a descriptive one, so that errors can be traced back to their origin. The third loader calls a reader function repeatedly to obtain the source piece by piece, which allows loading from any source, such as an archive or even a network stream if one truly desires. A reader returns a pointer to the next block of text and stores its size, and returns `NULL` when there is nothing left.
 
-All three return `TEA_OK` on success or an error code on failure, leaving an error message on the stack in the failure case. On success they leave the compiled chunk as a function on top of the stack. To execute it, call `tea_call`:
+Each loader returns a status code. On always success the status is `TEA_OK` and the compiled chunk is left on top of the stack. On failure the status says what went wrong, and an error message is left on top of the stack instead:
 
 ```c
 int status = tea_load_file(T, "config.tea", NULL);
@@ -43,230 +46,235 @@ if(status != TEA_OK)
     tea_pop(T, 1);
     return;
 }
-tea_call(T, 0); /* call the chunk with 0 arguments */
 ```
 
-`tea_call` takes the function at the appropriate stack position and `n` arguments sitting above it, calls the function, and replaces them all with the return values. For a top-level chunk there are no arguments, so we pass `0`.
+To run the chunk we call it with `tea_call`, with no arguments:
 
-The `x` variants — `tea_load_filex`, `tea_load_bufferx`, `tea_loadx` — accept an additional `mode` string that controls whether the loader accepts source text, precompiled bytecode, or both. Pass `NULL` to accept either. This matters when loading untrusted bytecode, where you may want to restrict loading to source only.
+```c
+tea_call(T, 0);
+```
 
-For the common case of loading a file and immediately running it, the `tea_do_file` macro combines both steps:
+From the common case of loading a file and running it immediately, there is the macro `tea_do_file`:
 
 ```c
 #define tea_do_file(T, fn) \
     (tea_load_file(T, fn, NULL) || tea_pcall(T, 0))
 ```
 
-Note that `tea_do_file` uses `tea_pcall` rather than `tea_call` — we will cover the difference in section 11.3.
+Note that it uses `tea_pcall`, the protected version of `tea_call`, which we will meet in just a moment.
+
+Each of the loaders has a variant with an extra `mode` argument, `tea_load_filex`, `tea_load_bufferx` and `tea_loadx`, that controls whether source text, precompiled bytecode, or both are accepted. Passing `NULL` lets the loader accept both. Restricting a program to source code only is the sensible choice when it comes to loading a file that it did not produce itself.
+
+The reverse operation to loading also exists, which is through `tea_dump`, taking the Teascript function on top of the stack and handing its bytecode, block by block, to a writer function, so that it can be saved and loaded again later without having to compile it every time.
 
 ## Calling Functions
 
-Once a Teascript function is on the stack — whether loaded from a file, retrieved from a global, or returned by another call — you call it with `tea_call`:
+The protocol for calling any function is the same, whether is comes from a file, a variable, or the return value of another call. First first we push the function, then its arguments in order, and finally we call `tea_call` with the number of arguments:
 
 ```c
 void tea_call(tea_State* T, int n);
 ```
 
-The calling convention is straightforward: push the function, push `n` arguments in order, then call. `tea_call` pops the function and all arguments and pushes the return values in their place.
+The call removes the function and its arguments from the stack and pushes the result in their place. A Teascript function always produces exactly one result; functions that want to return several values should return a list, as we have seen in the Functions chapter.
 
-Suppose a Teascript file defines a function `add` and we want to call it from C:
-
-```tea
-# math.tea
-fn add(a, b)
-    return a + b
-end
-```
+For example, here is how to call the standard function `tostring` from C:
 
 ```c
-tea_load_file(T, "math.tea", NULL);
-tea_call(T, 0); /* run the file to define add */
+tea_get_global(T, "tostring");  /* push the function */
+tea_push_number(T, 42);         /* push the argument */
+tea_call(T, 1);                 /* call it with one argument */
 
-/* Retrieve the global 'add' */
-tea_get_global(T, "add");
-
-/* Push arguments */
-tea_push_number(T, 10);
-tea_push_number(T, 32);
-
-/* Call with 2 arguments */
-tea_call(T, 2);
-
-/* Result is now on top of the stack */
-double result = tea_get_number(T, -1);
+printf("%s\n", tea_get_string(T, -1));  /* 42 */
 tea_pop(T, 1);
-
-printf("add(10, 32) = %g\n", result); /* 42 */
 ```
 
-For functions that return multiple values, all return values are pushed onto the stack in order. You are responsible for knowing how many to expect and popping them when done.
+The function `tea_get_global` pushes the value of a global variable. It returns `false` and pushes nothing if the variable does not exist, which is worth testing when the name comes from outside and isn't guaranteed to be present.
 
-Calling methods on an instance works the same way, except the instance itself is pushed as the first argument:
+### Functions Defined in Scripts
 
-```tea
-# counter.tea
-class Counter
-    fn init(start)
-        self.value = start
-    end
-
-    fn increment(by)
-        self.value = self.value + by
-    end
-
-    fn get()
-        return self.value
-    end
-end
-```
+Names declared by a script belong to the module of that script. They are **not** global variables, and so `tea_get_global` cannot find them. The usual way for a host program to get hold of a function written in a script is to let the script hand it over. The host registers a C function, and the script calls it, passing the function as an argument. The C function keeps the value in a place where the script cannot reach it, the registry, which is described in a later chapter:
 
 ```c
-/* Run the file */
-tea_load_file(T, "counter.tea", NULL);
-tea_call(T, 0);
+static const char HANDLER_KEY = 'h';    /* its address is the key */
 
-/* Construct a Counter instance: push the class, push the argument, call */
-tea_get_global(T, "Counter");
-tea_push_number(T, 0);
-tea_call(T, 1); /* Counter(0) */
+static void c_on_event(tea_State* T)
+{
+    tea_check_function(T, 0);
 
-/* The instance is now on top. Keep it at index 1 for convenience */
+    tea_push_pointer(T, (void*)&HANDLER_KEY);   /* key */
+    tea_push_value(T, 0);                       /* value: the argument */
+    tea_set_field(T, TEA_REGISTRY_INDEX);
 
-/* Call instance.increment(5) */
-tea_get_attr(T, -1, "increment"); /* push the method */
-tea_push_value(T, -2);            /* push self */
-tea_push_number(T, 5);            /* push argument */
-tea_call(T, 2);
-tea_pop(T, 1);                    /* pop nil return value */
+    tea_push_nil(T);    /* the result of on_event */
+}
+```
 
-/* Call instance.get() */
-tea_get_attr(T, -1, "get");
-tea_push_value(T, -2);
-tea_call(T, 1);
+The script then registers its handler with a plain Teascript call:
 
-printf("counter = %g\n", tea_get_number(T, -1)); /* 5 */
-tea_pop(T, 2); /* pop result and instance */
+```tea
+on_event((x) => print("got ${x}"))
+```
+
+Later on, whenever the host wants to run the handler, it will fetch the function from the registry and call it:
+
+```c
+tea_push_pointer(T, (void*)&HANDLER_KEY);
+if(tea_get_field(T, TEA_REGISTRY_INDEX))    /* the key becomes the function */
+{
+    tea_push_number(T, 42);
+    tea_call(T, 1);
+    tea_pop(T, 1);      /* discard the result */
+}
+else
+{
+    tea_pop(T, 1);      /* not found: the key is still there */
+}
+```
+
+This pattern of callbacks is the backbone of most embeddings, and we will see it again in the example at the end of the chapter.
+
+It is however worth noting that another, much simpler approach, would be to create a global module and let the user through Teascript set function attributes on this module. Say for example:
+
+```tea
+function engine.init()
+{
+    // init logic
+}
+
+function engine.update(dt) { /* ... */ }
+
+function engine.draw() { /* ... */ }
+```
+
+Through this mechanism, the C code only has to fetch the already set global variable `engine`, available for all modules in the host, and check the presence of these callbacks.
+
+### Instances and Methods
+
+Instances are handled in the same way. Reading an attribute with `tea_get_attr` goes through the full attribute lookup of the language, so it returns the value of a property, or the result of a getter, just as `obj.name` would in a script:
+
+```c
+tea_get_attr(T, -1, "value");   /* push obj.value */
+```
+
+When the attribute is a method, what `tea_get_attr` pushes is a method already bound to the object, so we must not push the object a second time as an argument. For that to work, the object has to be the element on top of the stack at the moment of the call to `tea_get_attr`.
+Assuming an instance of a class with an `increment(by)` method sits at index `0`:
+
+```c
+tea_push_value(T, 0);               /* push the instance */
+tea_get_attr(T, -1, "increment");   /* push the method, bound to it */
+tea_push_number(T, 5);              /* push the argument */
+tea_call(T, 1);                     /* instance.increment(5) */
+tea_pop(T, 2);                      /* discard the result and the instance */
 ```
 
 ## Protected Calls
 
-`tea_call` is unprotected. If the called function raises an error, it propagates immediately up the C call stack as a `longjmp`, bypassing any cleanup you might have between the `tea_call` site and whatever `setjmp` Teascript set up earlier. If there is no enclosing protected context, the panic handler fires and the process terminates.
-
-In practice, calling Teascript from C almost always means using **protected calls** instead:
+The function `tea_call` is _unprotected_ by default. If the function it calls raises any kind of runtime error, the error propagates immediately up through the C code, skipping everything between the failing call and the nearest protected context. If there is no such context at all, the interpreter resorts to call a panic function, which can be set with `tea_atpanic`; this is a last rescue and the program is expected to terminate.
+Calling Teascript from C therefore almost always means using the protected variant:
 
 ```c
 int tea_pcall(tea_State* T, int n);
 ```
 
-`tea_pcall` behaves identically to `tea_call` in the success case: it pops the function and arguments and pushes the return values. The difference is in the failure case. If the called function raises an error, `tea_pcall` catches it via `setjmp`, pushes the error message onto the stack, and returns a non-zero status code rather than unwinding through your code. Your C stack frames are preserved and you can handle the error however you like.
+In the success case, `tea_pcall` behaves exactly like `tea_call`, and returns `TEA_OK`. When the function raises an error, `tea_pcall` catches it and returns a status code other than `TEA_OK` (`TEA_ERROR_*`), with the error value on top of the stack in place of the function and its arguments. The C stack frames remain intact, and we can deal with the error as we please:
 
 ```c
-tea_get_global(T, "add");
-tea_push_number(T, 10);
-tea_push_number(T, 32);
-
-int status = tea_pcall(T, 2);
+tea_get_global(T, "tostring");
+tea_push_number(T, 42);
+ 
+int status = tea_pcall(T, 1);
 if(status != TEA_OK)
 {
-    fprintf(stderr, "error: %s\n", tea_get_string(T, -1));
-    tea_pop(T, 1);
+    fprintf(stderr, "error: %s\n", tea_to_string(T, -1));
+    tea_pop(T, 2);  /* the converted message, and the error itself */
 }
 else
 {
-    printf("result: %g\n", tea_get_number(T, -1));
+    printf("result: %s\n", tea_get_string(T, -1));
     tea_pop(T, 1);
 }
 ```
 
-There is a second variant for calling a C function in a protected context:
+Often a task needs several API calls in a row, any of which can fail, and checking each of them individually may be tedious. The function `tea_pccall` allows to run a C function in a protected context, so that the whole sequence is protected at once:
 
 ```c
 int tea_pccall(tea_State* T, tea_CFunction func, void* ud);
 ```
 
-`tea_pccall` runs `func(T)` under the same `setjmp` guard. The `ud` pointer is passed to `func` via the registry or a known stack position — typically you push whatever state `func` needs onto the stack before calling. This is useful when you need to perform a sequence of Teascript API calls that might fail, and you want to wrap the whole sequence in a single protected region rather than checking every individual call.
-
-A typical pattern is to push all the setup work into a single `tea_CFunction` and run it with `tea_pccall`:
+The pointer `ud` is handed to `func` as its only C argument, as a pointer value at index `0`, which it can read with `tea_get_pointer`. A typical use is to put the setup work in a function of its own:
 
 ```c
 static void do_setup(tea_State* T)
 {
     tea_load_file(T, "init.tea", NULL);
     tea_call(T, 0);
-
-    tea_get_global(T, "setup");
-    tea_call(T, 0);
 }
 
 int status = tea_pccall(T, do_setup, NULL);
 if(status != TEA_OK)
 {
-    fprintf(stderr, "setup failed: %s\n", tea_get_string(T, -1));
-    tea_pop(T, 1);
+    fprintf(stderr, "setup failed: %s\n", tea_to_string(T, -1));
+    tea_pop(T, 2);
 }
 ```
 
-If any call inside `do_setup` raises an error, `tea_pccall` catches it and returns the error code. Without this wrapper, a failure in the middle of `do_setup` would longjmp past your error handling entirely.
+If any C API function inside `do_setup` fails, `tea_pccall` catches it and reports the status. Without the wrapper, an error in the middle of the sequence would skip our error handling entirely.
 
 ## Error Handling
 
-When `tea_pcall` or `tea_pccall` catches an error, the top of the stack holds the error value. In most cases this is a string — the message passed to `tea_error` or formatted by the runtime — but Teascript allows throwing any value, so you should not assume it is always a string.
-
-The error codes map to the `TEA_ERROR_*` constants defined in `tea.h`:
+When a protected call or a loader fails, it returns one of the following status codes, declared in `tea.h`:
 
 | Code | Meaning |
-|---|---|
+| --- | --- |
 | `TEA_OK` | No error |
 | `TEA_ERROR_SYNTAX` | Compilation failed |
-| `TEA_ERROR_RUNTIME` | Runtime error inside the called code |
-| `TEA_ERROR_MEMORY` | Allocator returned `NULL` |
-| `TEA_ERROR_FILE` | File could not be opened or read |
-| `TEA_ERROR_ERROR` | Error raised inside an error handler |
+| `TEA_ERROR_RUNTIME` | Runtime error in the code being run |
+| `TEA_ERROR_MEMORY` | The allocator failed |
+| `TEA_ERROR_FILE` | A file could not be opened or read |
+| `TEA_ERROR_ERROR` | Error while handling another error |
 
-`TEA_ERROR_MEMORY` is worth singling out. A memory allocation failure is thrown as an error like any other, so `tea_pcall` will catch it and return `TEA_ERROR_MEMORY` with a string on the stack. However, the state is potentially degraded after an OOM — the GC may not have been able to run cleanly. Treat `TEA_ERROR_MEMORY` as unrecoverable in most embedding scenarios and tear down the state.
+The `tea_to_string`, as used above, accepts any value.
 
-To raise errors from C, use `tea_error`:
+The code `TEA_ERROR_MEMORY` deserves special mention.
+It is reported like any other error, but a state that has run out of memory may be in a degraded condition, because the garbage collector could not do its work properly. In most embeddings, it is wisest to just treat it as unrecoverable and just close the state.
+
+C code can raise errors too, with `tea_error`:
 
 ```c
 int tea_error(tea_State* T, const char* fmt, ...);
 ```
 
-`tea_error` formats a message using `printf`-style specifiers, pushes the string onto the stack, and throws. It does not return. Call it only from within a protected context — either from a `tea_CFunction` registered with the runtime (which is always under a `setjmp` guard), or from inside a `tea_pccall`. Calling `tea_error` outside any protected context will longjmp into the void.
+It formats a message with `printf`-style format, and throws it. It **never** returns. It should only be called where a protected context exists; inside a C function called by the interpreter, which always has one, or inside a function run with `tea_pccall`. To throw a value that is already on the stack, there is `tea_throw`.
 
-For argument validation in C functions, prefer the more specific helpers:
+When a C function validates its arguments, the dedicated helpers produce messages that name the offending argument, which makes them far more useful to the author of the script:
 
 ```c
 int tea_arg_error(tea_State* T, int narg, const char* msg);
 int tea_type_error(tea_State* T, int narg, const char* xname);
 ```
 
-These format the error message to include the argument position, which makes the message significantly more useful to a script author:
+The macro `tea_arg_check(T, cond, narg, msg)` just raises the former when the condition is false.
 
-```
-bad argument #1 (number expected, got string)
-```
-
-rather than a bare message they would have to trace back to the right call themselves.
-
-A complete error handling loop for an interactive interpreter might look like this:
+An interactive interpreter shows how loading and calling combine in practice:
 
 ```c
 const char* line;
 while((line = read_input()) != NULL)
 {
-    int status = tea_load_buffer(T, line, strlen(line), "=(stdin)");
+    int status = tea_load_buffer(T, line, strlen(line), "stdin");
     if(status == TEA_OK)
+    {
         status = tea_pcall(T, 0);
+    }
 
     if(status != TEA_OK)
     {
-        if(tea_is_string(T, -1))
-            fprintf(stderr, "%s\n", tea_get_string(T, -1));
-        tea_pop(T, 1);
+        fprintf(stderr, "%s\n", tea_to_string(T, -1));
+        tea_set_top(T, 0);
     }
     else
     {
-        /* Print any return values left on the stack */
+        /* Print any string left on the stack */
         int n = tea_get_top(T);
         for(int i = 0; i < n; i++)
         {
@@ -278,4 +286,105 @@ while((line = read_input()) != NULL)
 }
 ```
 
-We check `tea_load_buffer` first because a syntax error at compile time never reaches `tea_pcall` — the loader returns `TEA_ERROR_SYNTAX` directly with the error message already on the stack. Only if loading succeeds do we proceed to the protected call.
+The loader is checked first.
+A syntax error never reaches `tea_pcall`, the loader reports it directly, with the message already on the stack, and only if loading succeeds do we proceed to the protected call.
+
+## An Example
+
+We conclude with a complete host program in C, built from the pieces of this chapter. It exposes a function `on_tick` to scripts, which a script uses to register a handler. The host then plays the role of a game loop, and calls the handler once per frame, with protection, so that a faulty script cannot bring the program down.
+
+The script, `tick.tea`, keeps a running total:
+ 
+```tea
+var total = 0
+
+on_tick((dt) => {
+    total += dt
+    print("elapsed: ${total}")
+})
+```
+
+And the C host:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <tea.h>
+
+static const char HANDLER_KEY = 'h';
+
+/* on_tick(handler): called by scripts to register their handler */
+static void c_on_tick(tea_State* T)
+{
+    tea_check_function(T, 0);
+
+    tea_push_pointer(T, (void*)&HANDLER_KEY);
+    tea_push_value(T, 0);
+    tea_set_field(T, TEA_REGISTRY_INDEX);
+
+    tea_push_nil(T);
+}
+
+/* Run the handler, if there is one, for a frame of dt seconds */
+static int tick(tea_State* T, double dt)
+{
+    tea_push_pointer(T, (void*)&HANDLER_KEY);
+    if(!tea_get_field(T, TEA_REGISTRY_INDEX))
+    {
+        tea_pop(T, 1);      /* the key: no handler registered */
+        return TEA_OK;
+    }
+
+    tea_push_number(T, dt);
+    int status = tea_pcall(T, 1);
+    if(status != TEA_OK)
+    {
+        fprintf(stderr, "handler failed: %s\n", tea_to_string(T, -1));
+        tea_pop(T, 2);
+    }
+    else
+    {
+        tea_pop(T, 1);      /* the result of the handler */
+    }
+    return status;
+}
+
+int main(int argc, char** argv)
+{
+    tea_State* T = tea_open();
+    tea_set_argv(T, argc, argv, 0);
+
+    tea_push_cfunction(T, c_on_tick, 1, 0);
+    tea_set_global(T, "on_tick");
+
+    if(tea_do_file(T, "tick.tea"))
+    {
+        fprintf(stderr, "%s\n", tea_to_string(T, -1));
+        tea_close(T);
+        return EXIT_FAILURE;
+    }
+    tea_pop(T, 1);      /* the result of the script */
+
+    for(int frame = 0; frame < 3; frame++)
+    {
+        if(tick(T, 1) != TEA_OK)
+            break;
+    }
+
+    tea_close(T);
+    return EXIT_SUCCESS;
+}
+```
+ 
+```console
+$ ./host
+elapsed: 1
+elapsed: 2
+elapsed: 3
+```
+
+Each of the parts has a role we have met.
+`tea_do_file` loads and runs the script, which calls `on_tick` and leaves its handler in the registry. The function `tick` fetches the handler and calls it with `tea_pcall`, so a runtime error in the script is reported and ends the loop instead of the program. And because the handler is a closure, the variable `total` lives on between the calls.
+
+The next chapter looks at the opposite direction in more detail, which is how to write C functions, modules and classes that Teascript code can use.

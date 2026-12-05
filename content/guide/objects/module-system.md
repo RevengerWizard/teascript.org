@@ -1,18 +1,18 @@
 ---
 title: The Module System
-number: "7."
+number: "8."
 weight: 2300
 ---
 
-As programs grow, keeping everything constrained into a single file may stop to being practical. Teascript lets you split code across files and share it between them through **modules**.
+A program that grows beyond a few hundreds lines is easier to manage when it is divided into parts. Teascript provides _modules_ for this purpose. A module is just a Teascript source file, and it can selectively choose which variables to share with the files that import it, while keeping everything else private to itself.
 
-A module is simply a Teascript source file. When one file imports another, the imported file is run, and the importing file gets access to whatever that module chose to share.
+When a file imports a module, the module's code is run, and the importing file gains access to the names the module chose to export. A module is run only once; if several files import it, they all share the same instance.
 
 ## Exporting
 
-Every variable declared at the top level of a Teascript module is actually **private** by default. Other files cannot actually see them, which means you are free to use helper variables and functions without worrying about name clashes or accidentally exposing internals.
+Every variable declared at the top level of a module is _private_ by default. Other files cannot see it, so a module is free to use helper variables and functions without risking name clashes or exposing its interals.
 
-To make something available to other modules, aka _public_, mark it with `export`. The simplest way is to put `export` in front of a chosen declaration:
+To make a name available to other modules, we mark it with the `export` keyword. The simplest way is to place the keyword in front of a declaration:
 
 ```tea
 // geometry.tea
@@ -26,9 +26,9 @@ export function area(radius)
 export var unit = "cm"
 ```
 
-Here only `area` and `unit` are visible to importers, while `PI` stays private to the module. Any kind of declaration can be exported this way, including `var`, `const`, functions and classes.
+Here, `area` and `unit` are public, while `PI` remains private to the module. The keyword can precede any top-level declaration: `var`, `const`, `function` and `class`.
 
-Alternatively, you can declare everything normally and list the public names in one place with `export { ... }`:
+Alternatively, we can declare everything normally and list the public names in one place with `export {...}`:
 
 ```tea
 // geometry.tea
@@ -44,34 +44,21 @@ var unit = "cm"
 export { area, unit }
 ```
 
-Both forms are actually equivalent, so pick whichever reads best. The list form has the advantage of showing a module's whole public surface at a glance. Granted, you can still use multiple such exports in the same file.
+The two forms are effectively equivalent, and may be mixed within the same module. The list form has the advantage of showing the whole public surface of a module at a glance. Only names that have already been declared can be listed, and `export` is only allowed at the top level of a file.
 
 ## Importing
 
-There are two kinds of `import` statements, and the difference is what follows the keyword.
+An import statement states where a module comes from.
 
-### Importing a File
+There are two kinds of source:
+- a **name**, for modules that are part of the language, the standard library, or third-party
+- and **string**, for files.
 
-When the import is followed by a **string**, Teascript treats it as a path to a file, relative to the current one. It uses the usual path syntax, but you just leave out the file extension.
-
-```tea
-import "geometry"
- 
-print(geometry.area(2))
-```
-
-The module is bound to a variable, and you reach its exported names through it. Notice how the path string itself uses `"geometry"`, and not `"geometry.tea"`. This is also one of the reason it is recommended to use `.tea` as the file extension of a Teascript file. Paths can point into folders, can have duplicates `/`, and can go up one level with `..`:
-
-```tea
-import "utils/strings"
-import "../shared/config"
-```
-
-A file is only run the first one it is imported. If several files import the same modules, they all share the instance.
+The statement `from` is a variation of both imports, and allows us to specify individual names that we want to import, instead of the whole module. It also allows us to provide an alias to a certain name, if it classes with a declaration of the current module.
 
 ### Importing a Standard Module
 
-When the import is followed by a plain **name**, Teascript looks for a module of that name that ships built-in with the language:
+When `import` is followed by a plain name, Teascript looks for a module with that name among those that ship with the language:
 
 ```tea
 import math
@@ -79,85 +66,160 @@ import math
 print(math.sqrt(16))
 ```
 
-Built-in modules such as `math`, `io` or `os` are looked up first. If there is no built-in with that name, the search continues through the other standard modules available to the interpreter.
+The module is bound to a variable of the same name, and its exported names are reached through it. If that name is already taken, or simply incovenient, `as` allows us to provide use an alias to use in place of the name:
 
-You will see this form of import being used for everything in the [Standard Library](/guide/standard-library/core-functions).
+```tea
+import math as m
+
+print(m.sqrt(16))
+```
+
+Several modules can be imported by a single statement, separated by commas:
+
+```tea
+import math, io, os, sys
+```
+
+The standard modules, such as `math`, `io` or `os`, are described more in the Standard Library part of this guide.
+
+### Importing a File
+
+When `import` is followed by a string, the string is the path of a Teascript file, relative to the file that contains the import statement. The path is written without the file extension: the module `geometry.tea` is then imported  as `"geometry"`. A path may also point into folders, using `/`, and may go up one level with `..`:
+
+```tea
+import "geometry" as geometry
+import "utils/strings" as strs
+import "../shared/config" as conf
+```
+
+The `as` clause names the variable through which the module is accessed. Without it, the file is still run, but nothing is bound; this is occasionally useful for a file whose only purpose is its side effects.
+
+As with any other variable, the name is chosen by us, so the same file can be imported under whichever name reads best in the context:
+
+```tea
+import "geometry" as geo
+
+print(geo.area(2))
+```
+
+As we said, a file is run only the first it is imported. Every later import of the same file, from any other file, gives access to the instance that already exists.
+
+### Interpolated Paths
+
+A path need not be a fixed string. Just like any other string, it can contain interpolated expressions, which are evaluated when the import statement is executed:
+
+```tea
+var format = "json"
+
+import "formats/${format}" as codec
+```
+
+This statement imports `formats/json.tea` here, but it would import `formats/xml.tea` if the variable held `"xml"`. The path is still relative to the importing file, and allows the same rules as a plain string.
+
+Interpolated paths allow a program to select a module at runtime; a plugin chosen by configuration, an implementation for the current platform, a translation for the language of the user. Notice that the variable bound by `as` is fixed when the program is compiled, so the code that follows can always refer to it by the same, whichever module ended up behind it. A common design is for all the alternatives to export the same names
 
 ### Importing Specific Names
 
-Sometimes you only want a few things from a module and would rather not type the module name every time. The `from` from imports names directly into the current file:
+Sometimes only a few things are needed from a module, and typing its name each can become a nuisance. The `from` statements imports names directly into the current file:
 
 ```tea
 from math import sqrt, floor
 from "geometry" import area, unit
- 
+
 print(sqrt(16))
 print(area(2), unit)
 ```
 
-Both kinds of module naturally work with `from`: a plain name for standard modules, and a string for files. Only exported names can be imported, and asking for one that does not exist, or results private, will lead to an error.
+It accepts all sources seen so far: a module name, a string, and an interpolated string. Each imported name can renamed with `as`, which is useful to avoid clashes:
+
+```tea
+from math import sqrt as root
+from "formats/${format}" import encode, decode as parse
+```
+
+Only exported names can be imported. Asking for a name that the module does not export, or that is private, is an error.
 
 ## The Search Path
 
-The two forms of `import` may appear similar. However, they look up to different places, and it is worth keeping the distinction in mind:
+Although the two kinds of `import` look alike, they search in different places:
 
-- `import "path"` looks **relative to the file doing the importing**. It never searches anywhere else.
-- `import name` looks for built-in modules first, and then in the interpreter's module directories.
+- A string path is looked up **relative** to the file doing the importing, and nowhere else.
+- A plain name is looked up among the built-in modules first, and then in the module directories of the interpreter.
 
-Those directories are three **search paths**:
+These directories are three **search paths**:
 
-| Path      | Contents                                                                 |
-| --------- | ------------------------------------------------------------------------ |
-| `lib`     | Standard modules that ship with the interpreter                          |
-| `package` | Installed packages                                                       |
-| `script`  | Modules used by the `tea` program itself, for options like dumping bytecode |
+| Path | Contents |
+| --- | --- |
+| `lib` | Standard modules that ship with the interpreter |
+| `package` | Installed packages |
+| `script` | Modules used by the `tea` program itself, for options like dumping bytecode |
 
-They are searched in that order, and the first match wins. As a user of the language, you will rarely need to think about them; if you wrote a module, import it by path; if it comes with Teascript, import it by name.
+They are searched in exactly that order, and the first match always wins. A user of the language rarely needs to think about them; modules we wrote are always imported by path, and modules that come from Teascript or are third-party by name.
 
-## Putting it Together
+Some matters are left to the reference documentation; the exact rules of path resolution, how modules are cached, and what happens with circular imports. Modules can also be written in C and imported like any other, which is covered from the embedding side in [Calling C from Teascript](/guide/embedding/calling-c-from-teascript).
 
-A small program split over three files shows the pieces working together:
- 
-```tea
-// shapes/circle.tea
-import math
- 
-const PI = math.pi
- 
-export function area(r) {
-    return PI * r * r
-}
+## An Example
+
+We conclude this chapter with a small program divided into three files. Two modules describe shapes, and a third file uses them:
+
+```text
+main.tea
+geometry/
+    square.tea
+    triangle.tea
 ```
- 
+
 ```tea
-// shapes/square.tea
-export function area(side) {
+// geometry/square.tea
+export const sides = 4
+
+export function area(side)
+{
     return side * side
 }
 ```
- 
+
+```tea
+// geometry/triangle.tea
+function half(n)
+{
+    return n / 2
+}
+
+export const sides = 3
+
+export function area(base, height)
+{
+    return half(base * height)
+}
+```
+
+The helper `half` is private to `triangle.tea`; no other file can call it, or clash with it. The two modules both export `area` and `sides`, and since each lives in its own module the names never collide.
+
 ```tea
 // main.tea
-import "shapes/circle"
-import "shapes/square"
- 
-print(circle.area(1))
+import "geometry/square" as square
+import "geometry/triangle" as triangle
+from "geometry/square" import sides as square_sides
+
 print(square.area(3))
+print(triangle.area(6, 3))
+print(square_sides)
+
+var kind = "triangle"
+import "geometry/${kind}" as chosen
+
+print(chosen.sides)
 ```
- 
+
 ```console
 $ tea main.tea
-3.1415926535898
 9
+9
+4
+3
 ```
 
-Each file has its own private scope, so the two `area` functions will never collide; they are reached as `circle.tea` and `square.tea`.
+The file `geometry/square.tea` is imported twice, first as a whole and then for a single name, but it is run only once. The last import builds its path from a variable, so changing `kind` to `"square"` makes `chosen` refer to the other module, without touching the lines that use it.
 
-## What's next
-
-This chapter covered everything you need for scripts and applications written in Teascript. A few topics are deliberately left to the reference documentation:
-
-- the exact order and rules of path resolution
-- how module caching behaves, and what happens with circular imports
-- writing modules in C that can be imported like any other, which is covered from the embedding side in [Part III](/guide/embedding/calling-c-from-teascript)
-With modules in hand, you are ready for [Object-Oriented Programming](/guide/objects/object-oriented-programming).
+With modules in hand, we are ready for [Object-Oriented Programming](/guide/objects/object-oriented-programming).
