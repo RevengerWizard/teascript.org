@@ -1,6 +1,7 @@
 {{ define "main" }}
 
 <main class="main">
+<div class="blog-list-content">
 <header class="page-header">
     <h1>
         {{ .Title }}
@@ -40,9 +41,10 @@
             {{ .Date.Format "January 2, 2006" }}
             by {{ .Params.author }}
         </span>
-        <a class="entry-link" aria-label="post link to {{ .Title | plainify }}" href="{{ .Permalink }}"></a>
+        <a class="entry-link" aria-label="post link to {{ .Title | plainify }}" href="{{ .RelPermalink }}"></a>
     </div>
     {{- end }}
+</div>
 </div>
 </main>
 

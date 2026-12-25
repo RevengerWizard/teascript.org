@@ -22,17 +22,71 @@
             <span class="homepage-meta__separator" aria-hidden="true">·</span>
             <span>written in C</span>
         </small>
+        {{ with $home.announcement }}
+        {{ if .show }}
+        <p class="homepage-announcement"><a href="{{ .url }}">{{ .text }}</a></p>
+        {{ end }}
+        {{ end }}
     </div>
     {{ end }}
     {{ partial "snippet" . }}
     <div class="homepage-content">
         {{ $home.content | markdownify }}
     </div>
+    <div class="home-section-separator" aria-hidden="true">· · ·</div>
     {{ with $home.after }}
     <div class="homepage-content homepage-content--after">
         {{ . | markdownify }}
     </div>
     {{ end }}
+    {{ with site.Params.whyTeascript }}
+    <section class="home-section features" aria-labelledby="features-title">
+        <h2 id="features-title" class="homepage-features-title">{{ .title }}</h2>
+        <div class="features__items">
+            {{ range .points }}
+            <article class="features__item">
+                <div class="features__copy"><h3>{{ .title }}</h3><p>{{ .description }}</p></div>
+                {{ highlight .snippet "js" (dict "class" "features__code") }}
+            </article>
+            {{ end }}
+        </div>
+        {{ with .also }}<p class="features__also">{{ . }}</p>{{ end }}
+    </section>
+    {{ end }}
+    <div class="home-section-separator" aria-hidden="true">· · ·</div>
+    {{ with site.Params.embedding }}
+    <section class="home-section embedding" aria-labelledby="embedding-title">
+        <h2 id="embedding-title" class="homepage-features-title">{{ .title }}</h2>
+        <div class="embedding__tabs" role="tablist" aria-label="Embedding examples">
+            {{ range $i, $example := .examples }}
+            <button type="button" class="embedding__tab{{ if eq $i 0 }} is-active{{ end }}" role="tab" id="embed-tab-{{ $i }}" aria-controls="embed-panel-{{ $i }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}" tabindex="{{ if eq $i 0 }}0{{ else }}-1{{ end }}" data-embed-tab="{{ $i }}">{{ $example.title }}</button>
+            {{ end }}
+        </div>
+        {{ range $i, $example := .examples }}
+        <div class="embedding__panel" role="tabpanel" id="embed-panel-{{ $i }}" aria-labelledby="embed-tab-{{ $i }}"{{ if ne $i 0 }} hidden{{ end }}>
+            <div class="embedding__code"><h3>C</h3>{{ highlight $example.c "c" }}</div>
+            <div class="embedding__code"><h3>Teascript</h3>{{ highlight $example.tea "js" }}</div>
+        </div>
+        {{ end }}
+    </section>
+    {{ end }}
 </main>
+
+<script>
+document.querySelectorAll('[data-embed-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+        const selected = tab.dataset.embedTab;
+        document.querySelectorAll('[data-embed-tab]').forEach((item) => {
+            const active = item.dataset.embedTab === selected;
+            item.setAttribute('aria-selected', String(active));
+            item.tabIndex = active ? 0 : -1;
+            item.classList.toggle('is-active', active);
+        });
+        document.querySelectorAll('.embedding__panel').forEach((panel, index) => {
+            panel.hidden = String(index) !== selected;
+        });
+    });
+});
+</script>
 
 {{ end }}

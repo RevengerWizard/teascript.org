@@ -97,6 +97,24 @@
     margin: 0 0.65rem;
 }
 
+.homepage-announcement {
+    margin-top: 1.25rem;
+    color: var(--secondary);
+    text-align: center;
+}
+
+.homepage-announcement a {
+    color: inherit;
+    border-bottom: 1px solid var(--border);
+}
+
+.homepage-announcement a:hover,
+.homepage-announcement a:focus-visible {
+    color: var(--accent);
+    border-color: var(--accent);
+    outline: none;
+}
+
 .homepage-snippet {
     position: relative;
     margin-top: 0;
@@ -158,4 +176,194 @@
 .homepage-snippet__play:focus-visible {
     color: var(--accent);
     outline: none;
+}
+
+.home-section {
+    margin-top: 2rem;
+}
+
+.home-section-separator {
+    margin: 1.75rem 0;
+    color: var(--accent);
+    font-size: 1.15rem;
+    letter-spacing: 0.18em;
+    line-height: 1;
+    text-align: center;
+}
+
+.home-section > h2 {
+    margin-bottom: 1.5rem;
+    font-family: var(--font-heading);
+    font-size: 1.25rem;
+    font-weight: 400;
+}
+
+.features__items {
+    display: grid;
+    gap: 1.5rem;
+    counter-reset: feature-point;
+}
+
+.features__item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 1.5rem;
+    min-width: 0;
+    padding: 0.25rem 0;
+    text-align: left;
+    font-family: var(--font-body);
+}
+
+.features__copy {
+    font: inherit;
+    color: inherit;
+}
+
+.features__copy h3 {
+    position: relative;
+    margin-bottom: 0.7rem;
+    padding-inline-start: 1.8rem;
+    font-family: var(--font-heading);
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--primary);
+    counter-increment: feature-point;
+}
+
+.features__copy h3::before {
+    position: absolute;
+    inset-inline-start: 0;
+    color: var(--accent);
+    content: counter(feature-point, decimal-leading-zero) ".";
+    font-weight: 400;
+}
+
+.embedding__code h3 {
+    margin-bottom: 0.35rem;
+    font-size: 1rem;
+}
+
+.features__item p,
+.features__also {
+    color: var(--secondary);
+}
+
+.features__code,
+.embedding__code pre {
+    overflow-x: auto;
+    margin: 0;
+    padding: 0.8rem 1rem;
+    border-radius: var(--radius);
+    color: var(--code-primary);
+    background: var(--code-block-bg);
+    font-size: 0.85rem;
+    line-height: 1.55;
+    white-space: pre;
+}
+
+.features__code {
+    padding: 0;
+    background: transparent;
+}
+
+.features__code.chroma,
+.embedding__code .chroma {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    margin: 0;
+    padding: 0.8rem 1rem;
+    border-radius: var(--radius);
+}
+
+.features__code.chroma {
+    justify-self: end;
+    width: fit-content;
+    max-width: 100%;
+    padding: 0;
+    background: transparent;
+}
+
+.features__code.chroma pre {
+    max-width: 100%;
+    margin: 0;
+    text-align: left;
+}
+
+.features__code code {
+    text-align: left;
+}
+
+.features__also {
+    margin-top: 1rem;
+    text-align: center;
+    font-size: 0.75rem;
+}
+
+.embedding__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 1rem;
+}
+
+.embedding__tab {
+    padding: 5px 11px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--primary);
+    font-size: 13px;
+    line-height: inherit;
+    font-family: inherit;
+    background: transparent;
+}
+
+.embedding__tab:hover,
+.embedding__tab.is-active,
+.embedding__tab:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+    outline: none;
+}
+
+.embedding__panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    min-width: 0;
+}
+
+.embedding__code {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.embedding__code .highlight,
+.embedding__code .chroma,
+.embedding__code pre {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.embedding__code pre {
+    overflow-x: auto;
+}
+
+.embedding__panel[hidden] {
+    display: none;
+}
+
+.embedding__code h3 {
+    color: var(--secondary);
+}
+
+@media (max-width: 700px) {
+    .features__item,
+    .embedding__panel {
+        grid-template-columns: 1fr;
+    }
 }

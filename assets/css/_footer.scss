@@ -32,3 +32,36 @@
 .footer a:hover {
     color: var(--accent);
 }
+
+.footer-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 1.5rem;
+    margin-top: 2rem;
+    text-align: center;
+}
+
+.footer-links__column h2 {
+    margin-bottom: 0.35rem;
+    color: var(--primary);
+    font-family: var(--font-heading);
+    font-size: inherit;
+    font-weight: 400;
+}
+
+.footer-links__column ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.footer-links__column a {
+    border: 0;
+}
+
+@media (max-width: 520px) {
+    .footer-links {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        text-align: center;
+    }
+}

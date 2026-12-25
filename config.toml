@@ -10,7 +10,7 @@ sections = ["guide", "docs", "api"]
 defaultTheme = "dark"
 
 [[params.home]]
-version = "v0.0.0"
+version = "v0.1.0"
 tagline = '''
 A <span class="tagline-accent">small</span>, <span class="tagline-accent">fast</span> scripting language you can <span class="tagline-accent">embed</span>
 '''
@@ -25,18 +25,12 @@ With a minimal footprint, a fast single-pass compiler, and a flexible class syst
 
 <br/>
 
-<span class="homepage-features-title">Main features</span>
-
-<br/>
-
-* Single-pass compiler, tight bytecode
-* Few built-in types
-* Lexical scoping
+* Simple single-pass compiler
+* Lightweight runtime
 * Dynamic typing
-* Operator overloading
-* High order functions and classes
-* Closures
-* Garbage collected
+* Lexical scoping
+* Embeddable C API
+* Small set of built-in modules
 """
 after = """
 """
@@ -44,6 +38,189 @@ buttons = [
   { label = "Download", url = "/download/" },
   { label = "Read the Guide", url = "/guide/getting-started/" },
   { label = "C API", url = "/api/c" }
+]
+announcement = { show = true, text = "v0.1.0 is out! Read the announcement", url = "/blog/v0_1_0_release/" }
+
+###
+
+[params.whyTeascript]
+title = "Why Teascript"
+also = "Also: closures · classes · operator overloading · GC"
+
+[[params.whyTeascript.points]]
+title = "Compile-time name resolution"
+description = "Every name is resolved at compile-time, no undefined variables at runtime."
+snippet = '''
+var name = "tea"
+print(nmae)  // compile error
+'''
+
+[[params.whyTeascript.points]]
+title = "Controlled environment"
+description = "The host program defines the globals available to scripts before it runs."
+snippet = '''
+// provided by the host
+spawn("enemy", 10, 20)
+
+spawn = nil  // compile error
+'''
+
+[[params.whyTeascript.points]]
+title = "Modules by default"
+description = "Every file is a module. Names stay private, unless you export them. No re-declarations."
+snippet = '''
+// greet.tea
+export function hello() { ... }
+
+// main.tea
+from "greet" import hello
+'''
+
+[[params.whyTeascript.points]]
+title = "Multiple values"
+description = "Return a list and unpack, ignore or group its parts into multiple values."
+snippet = '''
+var lo, hi = bounds()
+var head, ...tail = items
+'''
+
+###
+
+[params.embedding]
+title = "Embed it in a few C lines"
+
+[[params.embedding.examples]]
+title = "Run a script"
+c = '''
+tea_State* T = tea_open();
+tea_dofile(T, "main.tea");
+tea_close(T);
+'''
+tea = '''print("Hello from Teascript!")'''
+
+[[params.embedding.examples]]
+title = "Add a function"
+c = '''
+static void add(tea_State* T)
+{
+    double a = tea_check_number(T, 0);
+    double b = tea_check_number(T, 1);
+    tea_push_number(T, a + b);
+}
+
+// register before loading the script
+tea_push_cfunction(T, add, 2, 0);
+tea_set_global(T, "add");
+tea_do_file(T, "main.tea");'''
+tea = '''print(add(2, 3))   // 5'''
+
+[[params.embedding.examples]]
+title = "Write a module"
+c = '''
+#include <math.h>
+#include "tea.h"
+
+static void geo_dist(tea_State* T)
+{
+    double x = tea_check_number(T, 0);
+    double y = tea_check_number(T, 1);
+    tea_push_number(T, sqrt(x * x + y * y));
+}
+
+static const tea_Reg geo[] = {
+    {"dist", geo_dist, 2, 0},
+    {NULL}
+};
+
+TEAMOD_API void tea_import_geo(tea_State* T)
+{
+    tea_create_module(T, "geo", geo);
+}
+'''
+tea = '''
+import geo
+
+print(geo.dist(3, 4))  // 5
+'''
+
+[[params.embedding.examples]]
+title = "C types"
+c = '''
+typedef struct { double n; } Counter;
+
+static void counter_new(tea_State* T)
+{
+    double start = tea_check_number(T, 1);  // 0 is the class
+    Counter* c = tea_new_udata(T, sizeof(Counter), "Counter");
+    c->n = start;
+}
+
+static void counter_inc(tea_State* T)
+{
+    Counter* c = tea_check_udata(T, 0, "Counter");
+    c->n++;
+    tea_push_nil(T);
+}
+
+static void counter_value(tea_State* T)
+{
+    Counter* c = tea_check_udata(T, 0, "Counter");
+    tea_push_number(T, c->n);
+}
+
+static const tea_Methods counter[] = {
+    {"new", "method", counter_new,   2, 0},
+    {"inc", "method", counter_inc,   1, 0},
+    {"value", "getter", counter_value, 1, 0},
+    {NULL}
+};
+
+// register before loading the script
+tea_create_class(T, "Counter", counter);
+tea_push_value(T, -1);
+tea_set_key(T, TEA_REGISTRY_INDEX, "Counter");
+tea_set_global(T, "Counter");
+'''
+tea = '''
+var c = Counter.new(10)
+c.inc()
+print(c.value)  // 11
+'''
+
+[[params.footer]]
+title = "Learn"
+links = [
+  { name = "Guide", url = "/guide/" },
+  { name = "Docs", url = "/docs/" },
+  { name = "API", url = "/api/" },
+  { name = "Cookbook", url = "/guide/" },
+  { name = "FAQ", url = "/guide/" }
+]
+
+[[params.footer]]
+title = "Tools"
+links = [
+  { name = "Download", url = "/download/" },
+  { name = "Playground", url = "/play/" },
+  { name = "Explorer", url = "/play/" },
+  { name = "Hub", url = "/" }
+]
+
+[[params.footer]]
+title = "Community"
+links = [
+  { name = "Blog", url = "/blog/" },
+  { name = "RFC Process", url = "https://github.com/RevengerWizard/teascript/discussions" },
+  { name = "Forum", url = "https://github.com/RevengerWizard/teascript/discussions" },
+  { name = "Wiki", url = "https://github.com/RevengerWizard/teascript/wiki" }
+]
+
+[[params.footer]]
+title = "Project"
+links = [
+  { name = "Changelog", url = "/blog/" },
+  { name = "Performance", url = "/docs/" },
+  { name = "Source", url = "https://github.com/RevengerWizard/teascript" }
 ]
 
 [taxonomies]

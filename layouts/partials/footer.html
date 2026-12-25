@@ -1,11 +1,18 @@
 <footer class="footer">
     <p>teascript.org</p>
     <p>Made with ❤️ and 🍵 by <a href="{{ site.Params.authorWebsite }}">Valentin</a></p>
-    <span>
-        <a href="/">Home</a>
-        {{- print " · "}}
-        <a href="{{ site.Params.Repo }}" rel="noopener" target="_blank">Source</a>
-    </span>
+    {{ with site.Params.footer }}
+    <nav class="footer-links" aria-label="Footer links">
+        {{ range . }}
+        <section class="footer-links__column">
+            <h2>{{ .title }}</h2>
+            <ul>
+                {{ range .links }}<li><a href="{{ .url }}">{{ .name }}</a></li>{{ end }}
+            </ul>
+        </section>
+        {{ end }}
+    </nav>
+    {{ end }}
 </footer>
 
 <script>
