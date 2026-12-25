@@ -12,7 +12,7 @@ Technically, it's been almost 4 whole years since my first commit to Teascript's
 
 It is still far from a v1.0, but what is currently included is functional and stable to use today.
 
-Development has been on mood between partially inactive and mostly active, and I can't promise how much 
+Development has been on mood between partially inactive and mostly active, and I can't promise how the future will be, but I have a lot of things and ideas to explore and try, so stay tuned!
 
 What follows is a list of salient points and quirks of the current design:
 
